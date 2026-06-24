@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control — Overlay Stream</title>
+<style>
+:root {
+  --bg:       #0a0a0b;
+  --surface:  #111114;
+  --card:     #18181d;
+  --border:   #252530;
+  --gold:     #c9a84c;
+  --gold-hi:  #e8c97a;
+  --white:    #f0f0f2;
+  --muted:    #55556a;
+  --green:    #1db954;
+  --red:      #e03c3c;
+  --blue:     #4a90d9;
+  --purple:   #9b59d9;
+  --r: 10px;
+}
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--white);
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── HEADER ── */
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.hd-left { display:flex; align-items:center; gap:12px; }
+.hd-icon {
+  width:36px; height:36px; border-radius:8px;
+  background: linear-gradient(135deg,var(--gold),#7a6430);
+  display:flex; align-items:center; justify-content:center;
+  font-size:20px;
+}
+.hd-title { font-size:15px; font-weight:800; letter-spacing:1px; text-transform:uppercase; }
+.hd-sub   { font-size:11px; color:var(--muted); margin-top:1px; }
+
+/* Connection pill */
+#conn {
+  display:flex; align-items:center; gap:8px;
+  font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase;
+  padding:6px 14px; border-radius:20px;
+  border:1px solid var(--border); background:var(--card);
+  transition:all .3s;
+}
+.cdot { width:8px;height:8px;border-radius:50%;background:var(--muted);transition:background .3s; }
+#conn.ok   { border-color:var(--green); color:var(--green); }
+#conn.ok .cdot  { background:var(--green); box-shadow:0 0 7px var(--green); animation:cblink 2s infinite; }
+#conn.bad  { border-color:var(--red); color:var(--red); }
+#conn.bad .cdot { background:var(--red); }
+@keyframes cblink { 0%,100%{opacity:1}50%{opacity:.35} }
+
+/* ── PREVIEW BAR ── */
+#preview {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+.pv-team  { font-size:20px;font-weight:900;letter-spacing:2px;text-transform:uppercase; }
+.pv-score {
+  font-size:44px;font-weight:900;color:var(--gold-hi);
+  line-height:1;min-width:48px;text-align:center;
+  transition:transform .15s cubic-bezier(.34,1.56,.64,1);
+}
+.pv-score.pop { animation:popbig .28s cubic-bezier(.34,1.56,.64,1); }
+@keyframes popbig { 0%{transform:scale(1)} 50%{transform:scale(1.4)} 100%{transform:scale(1)} }
+.pv-sep  { font-size:26px;color:#333;font-weight:300;margin:0 14px; }
+.pv-min  { font-size:18px;font-weight:800;color:var(--gold);margin-left:20px;min-width:70px;text-align:center; }
+.pv-badge {
+  font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase;
+  padding:4px 12px;border-radius:20px;margin-left:16px;
+}
+.b-pre  { background:#1e1e28;color:var(--muted); }
+.b-live { background:#0d2e1a;color:var(--green);border:1px solid var(--green); }
+.b-ht   { background:#1a0d38;color:var(--purple);border:1px solid var(--purple); }
+.b-ft   { background:#2e0d0d;color:var(--red);border:1px solid var(--red); }
+
+/* ── MAIN ── */
+main {
+  flex:1;
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr;
+  gap:14px;
+  padding:18px 24px 24px;
+}
+
+/* ── CARD ── */
+.card {
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--r);
+  padding:20px 22px;
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+.card-ttl {
+  font-size:9px;font-weight:800;letter-spacing:2.5px;
+  text-transform:uppercase;color:var(--gold);
+}
+
+/* ── SCORE CARD ── */
+.score-row { display:flex;align-items:center;gap:12px; }
+.sc-name { font-size:20px;font-weight:900;letter-spacing:2px;text-transform:uppercase;min-width:56px; }
+.sc-num  {
+  font-size:60px;font-weight:900;color:var(--gold-hi);
+  line-height:1;flex:1;text-align:center;
+  transition:transform .15s;
+}
+.sc-num.pop { animation:popbig .28s cubic-bezier(.34,1.56,.64,1); }
+.sc-btns { display:flex;flex-direction:column;gap:6px; }
+.btn-sc {
+  width:50px;height:42px;border:none;border-radius:8px;
+  font-size:22px;font-weight:900;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:filter .12s,transform .1s;
+}
+.btn-sc:active  { transform:scale(.9); }
+.btn-sc:hover   { filter:brightness(1.18); }
+.btn-plus  { background:var(--green);color:#fff; }
+.btn-minus { background:#222226;color:var(--muted);border:1px solid var(--border); }
+.btn-minus:hover { color:var(--red);border-color:var(--red); }
+
+/* ── TIMER CARD ── */
+.timer-card { grid-column: 2 / 4; }
+
+.timer-big {
+  font-size:80px;font-weight:900;color:var(--gold-hi);
+  text-align:center;letter-spacing:-3px;line-height:1;
+  font-variant-numeric:tabular-nums;
+}
+.timer-big small { font-size:36px;color:#7a6430; }
+
+/* Play/pause */
+#btn-pp {
+  width:100%;height:62px;border:none;border-radius:10px;
+  font-size:15px;font-weight:900;letter-spacing:2px;text-transform:uppercase;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;
+  transition:filter .15s,transform .1s;
+}
+#btn-pp:active { transform:scale(.98); }
+#btn-pp:hover  { filter:brightness(1.12); }
+#btn-pp.play   { background:linear-gradient(135deg,#1db954,#16a34a);color:#fff; }
+#btn-pp.pause  { background:linear-gradient(135deg,#3a3a3a,#222);color:#aaa; }
+#btn-pp.off    { background:#1c1c22;color:var(--muted);cursor:default; }
+.pp-icon { font-size:22px; }
+
+/* Min adjusters */
+.min-row { display:flex;justify-content:center;gap:8px;flex-wrap:wrap; }
+.btn-min {
+  border:none;border-radius:7px;font-size:12px;font-weight:800;
+  cursor:pointer;padding:10px 16px;letter-spacing:.5px;
+  transition:filter .12s,transform .1s;
+}
+.btn-min:active { transform:scale(.93); }
+.btn-min.m { background:#1e1e28;color:var(--muted);border:1px solid var(--border); }
+.btn-min.m:hover { color:var(--white);border-color:#444; }
+.btn-min.p { background:#0e1c38;color:var(--blue);border:1px solid #2a4a7a; }
+.btn-min.p:hover { filter:brightness(1.2); }
+
+/* Extra time */
+.extra-row { display:flex;align-items:center;gap:10px; }
+.extra-lbl { font-size:12px;color:var(--muted);flex:1; }
+.btn-ex {
+  width:34px;height:30px;border:1px solid var(--border);border-radius:6px;
+  background:#1e1e28;color:var(--muted);font-size:14px;font-weight:800;
+  cursor:pointer;transition:all .12s;
+}
+.btn-ex:hover { border-color:var(--gold);color:var(--gold); }
+.btn-ex:active { transform:scale(.93); }
+.extra-val { font-size:18px;font-weight:900;color:var(--gold);min-width:30px;text-align:center; }
+
+hr.sep { border:none;border-top:1px solid var(--border); }
+
+/* ── MATCH PHASE CARD ── */
+.phase-card { grid-column:1/4; }
+.phase-grid { display:grid;grid-template-columns:repeat(5,1fr);gap:10px; }
+.btn-ph {
+  border:none;border-radius:9px;cursor:pointer;
+  padding:16px 8px;
+  font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+  transition:filter .12s,transform .1s,box-shadow .2s;
+}
+.btn-ph:active { transform:scale(.96); }
+.btn-ph:hover  { filter:brightness(1.13); }
+.btn-ph .ph-icon { font-size:20px; }
+.btn-ph .ph-lbl  { font-size:10px;text-align:center;line-height:1.3; }
+.btn-ph.ph-start { background:linear-gradient(135deg,#1db954,#16a34a);color:#fff; }
+.btn-ph.ph-ht    { background:linear-gradient(135deg,#7c3aed,#5b21b6);color:#fff; }
+.btn-ph.ph-2nd   { background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff; }
+.btn-ph.ph-ft    { background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff; }
+.btn-ph.ph-reset { background:#1a1a22;color:var(--muted);border:1px solid var(--border); }
+.btn-ph.active   { box-shadow:0 0 0 2px var(--gold); }
+
+/* ── TOAST ── */
+#toast {
+  position:fixed;bottom:24px;left:50%;
+  transform:translateX(-50%) translateY(60px);
+  background:#222228;border:1px solid #3a3a4a;color:var(--white);
+  font-size:13px;font-weight:700;
+  padding:11px 22px;border-radius:30px;
+  opacity:0;transition:all .3s cubic-bezier(.34,1.56,.64,1);
+  pointer-events:none;z-index:999;
+}
+#toast.show { opacity:1;transform:translateX(-50%) translateY(0); }
+
+/* ── TARJETAS ROJAS ── */
+.card-section { grid-column: 1 / 4; }
+.cards-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.cards-team {
+  display:flex; align-items:center; gap:14px;
+  background:#15151a; border:1px solid var(--border); border-radius:8px;
+  padding:14px 18px;
+}
+.cards-team-name {
+  font-size:14px; font-weight:900; letter-spacing:1.5px; text-transform:uppercase;
+  min-width:60px; color:var(--white);
+}
+.mini-card {
+  width:18px; height:25px; border-radius:2px;
+  background:#2a2a30; border:1px solid #3a3a44;
+  transition: all .2s;
+}
+.mini-card.on { background:#d81515; border-color:#7a0a0a; box-shadow:0 0 6px rgba(216,21,21,.6); }
+.cards-display { display:flex; gap:6px; }
+.btn-card {
+  border:none; border-radius:7px; cursor:pointer;
+  font-size:11px; font-weight:800; letter-spacing:.5px; text-transform:uppercase;
+  padding:9px 14px;
+  transition: filter .12s, transform .1s;
+  margin-left:auto;
+}
+.btn-card:active { transform:scale(.94); }
+.btn-card:hover { filter:brightness(1.2); }
+.btn-card.add { background:#5c1414; color:#ff6b6b; border:1px solid #d81515; }
+.btn-card.clear { background:#1e1e28; color:var(--muted); border:1px solid var(--border); }
+
+/* ── CONFIGURACIÓN DE EQUIPOS ── */
+.teams-section { grid-column: 1 / 4; }
+.teams-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.team-config {
+  display:flex; align-items:center; gap:16px;
+  background:#15151a; border:1px solid var(--border); border-radius:8px;
+  padding:16px 20px;
+}
+.flag-preview {
+  width:64px; height:42px;
+  border-radius:5px;
+  border:2px solid var(--border-hi, #3a3a4a);
+  background:#222228;
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden;
+  flex-shrink:0;
+}
+.flag-preview img { width:100%; height:100%; object-fit:cover; }
+.flag-preview .flag-empty { font-size:9px; color:var(--muted); text-align:center; line-height:1.3; }
+
+.team-fields { flex:1; display:flex; flex-direction:column; gap:8px; }
+
+.team-abbr-input {
+  background:#222228; border:1px solid var(--border); border-radius:6px;
+  color:var(--white); font-size:18px; font-weight:900; letter-spacing:2px;
+  text-transform:uppercase; padding:8px 12px; width:100%;
+}
+.team-abbr-input:focus { outline:none; border-color:var(--gold); }
+
+.upload-row { display:flex; gap:8px; align-items:center; }
+.btn-upload {
+  background:#1e1e28; border:1px solid var(--border); color:var(--gold);
+  font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase;
+  padding:8px 14px; border-radius:6px; cursor:pointer;
+  transition: all .12s;
+}
+.btn-upload:hover { border-color:var(--gold); }
+input[type="file"] { display:none; }
+.upload-hint { font-size:10px; color:var(--muted); }
+
+/* ── BIBLIOTECA DE BANDERAS ── */
+.library-section { grid-column: 1 / 4; }
+.library-header {
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:12px;
+}
+.library-count { font-size:11px; color:var(--muted); }
+.library-grid {
+  display:grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap:10px;
+}
+.library-empty {
+  text-align:center; color:var(--muted); font-size:13px;
+  padding:24px 0; grid-column:1/-1;
+}
+.flag-card {
+  background:#15151a;
+  border:2px solid var(--border);
+  border-radius:8px;
+  overflow:hidden;
+  cursor:pointer;
+  transition:border-color .15s, transform .1s;
+  position:relative;
+}
+.flag-card:hover { border-color:var(--gold); transform:scale(1.03); }
+.flag-card.selected-home { border-color:var(--green); }
+.flag-card.selected-away { border-color:var(--blue); }
+.flag-card img {
+  width:100%; aspect-ratio:3/2;
+  object-fit:cover; display:block;
+}
+.flag-card-name {
+  font-size:10px; font-weight:700; letter-spacing:1px;
+  text-align:center; padding:5px 4px;
+  color:var(--white); text-transform:uppercase;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.flag-card-del {
+  position:absolute; top:3px; right:3px;
+  width:18px; height:18px; border-radius:50%;
+  background:rgba(180,30,30,.85);
+  border:none; cursor:pointer; color:#fff;
+  font-size:10px; font-weight:900;
+  display:flex; align-items:center; justify-content:center;
+  opacity:0; transition:opacity .15s;
+}
+.flag-card:hover .flag-card-del { opacity:1; }
+.flag-card-badges {
+  position:absolute; top:3px; left:3px;
+  display:flex; gap:3px;
+}
+.badge-home { background:var(--green); color:#fff; font-size:8px; font-weight:800; padding:1px 5px; border-radius:3px; }
+.badge-away { background:var(--blue);  color:#fff; font-size:8px; font-weight:800; padding:1px 5px; border-radius:3px; }
+
+/* botones de acción de flag card */
+.flag-card-actions {
+  display:flex; gap:4px; padding:4px 6px 6px;
+}
+.btn-use {
+  flex:1; border:none; border-radius:5px;
+  font-size:9px; font-weight:800; letter-spacing:.5px;
+  cursor:pointer; padding:5px 2px;
+  transition:filter .12s;
+}
+.btn-use:hover { filter:brightness(1.15); }
+.btn-use.home { background:var(--green-dim,#0f5c2a); color:var(--green); border:1px solid var(--green); }
+.btn-use.away { background:#0d1c38; color:var(--blue); border:1px solid var(--blue); }
+
+/* upload to library button */
+.btn-add-library {
+  background:#1e1e28; border:1px solid var(--gold);
+  color:var(--gold); font-size:11px; font-weight:700;
+  letter-spacing:.5px; text-transform:uppercase;
+  padding:8px 16px; border-radius:6px; cursor:pointer;
+  transition:all .12s;
+}
+.btn-add-library:hover { background:#2a2a18; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hd-left">
+    <div class="hd-icon">⚽</div>
+    <div>
+      <div class="hd-title">Panel de Control</div>
+      <div class="hd-sub">Overlay Stream en Vivo</div>
+    </div>
+  </div>
+  <div id="conn">
+    <div class="cdot"></div>
+    <span id="conn-lbl">Conectando…</span>
+  </div>
+</header>
+
+<!-- PREVIEW -->
+<div id="preview">
+  <div class="pv-team" id="pv-home-name">ESP</div>
+  <div class="pv-score" id="pv-home">0</div>
+  <div class="pv-sep">—</div>
+  <div class="pv-score" id="pv-away">0</div>
+  <div class="pv-team" id="pv-away-name">CAB</div>
+  <div class="pv-min" id="pv-min">PRE</div>
+  <div class="pv-badge b-pre" id="pv-badge">PRE-PARTIDO</div>
+</div>
+
+<main>
+
+  <!-- CONFIGURACIÓN DE EQUIPOS -->
+  <div class="card teams-section">
+    <div class="card-ttl">🏳️ Equipos — Bandera y Abreviación</div>
+    <div class="teams-grid">
+
+      <div class="team-config">
+        <div class="flag-preview" id="flag-preview-home">
+          <span class="flag-empty">SIN<br>BANDERA</span>
+        </div>
+        <div class="team-fields">
+          <input type="text" class="team-abbr-input" id="input-team-home"
+                 maxlength="4" value="ESP" placeholder="ESP" oninput="updateTeamAbbr('home', this.value)">
+          <div class="upload-row">
+            <label class="btn-upload">
+              📁 Subir bandera
+              <input type="file" accept="image/*" id="file-home" onchange="uploadFlag('home', this)">
+            </label>
+            <span class="upload-hint">Local</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="team-config">
+        <div class="flag-preview" id="flag-preview-away">
+          <span class="flag-empty">SIN<br>BANDERA</span>
+        </div>
+        <div class="team-fields">
+          <input type="text" class="team-abbr-input" id="input-team-away"
+                 maxlength="4" value="CAB" placeholder="CAB" oninput="updateTeamAbbr('away', this.value)">
+          <div class="upload-row">
+            <label class="btn-upload">
+              📁 Subir bandera
+              <input type="file" accept="image/*" id="file-away" onchange="uploadFlag('away', this)">
+            </label>
+            <span class="upload-hint">Visitante</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- BIBLIOTECA DE BANDERAS -->
+  <div class="card library-section">
+    <div class="library-header">
+      <div class="card-ttl">🗂️ Biblioteca de Banderas</div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="library-count" id="lib-count">0 banderas guardadas</span>
+        <label class="btn-add-library">
+          + Agregar a biblioteca
+          <input type="file" accept="image/*" id="file-library" onchange="addToLibrary(this)" style="display:none">
+        </label>
+      </div>
+    </div>
+    <div class="library-grid" id="library-grid">
+      <div class="library-empty">Aún no hay banderas guardadas.<br>Subí una con el botón de arriba.</div>
+    </div>
+  </div>
+
+  <!-- GOL LOCAL -->
+  <div class="card">
+    <div class="card-ttl">⚽ Goles — Local</div>
+    <div class="score-row">
+      <div class="sc-name" id="lbl-home">ESP</div>
+      <div class="sc-num"  id="sc-home">0</div>
+      <div class="sc-btns">
+        <button class="btn-sc btn-plus"  onclick="goal('home',+1)">+</button>
+        <button class="btn-sc btn-minus" onclick="goal('home',-1)">−</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CRONÓMETRO -->
+  <div class="card timer-card">
+    <div class="card-ttl">⏱ Cronómetro</div>
+
+    <div class="timer-big" id="timer-big">0<small>'</small></div>
+
+    <button id="btn-pp" class="play" onclick="toggleRun()">
+      <span class="pp-icon" id="pp-icon">▶</span>
+      <span id="pp-lbl">INICIAR PARTIDO</span>
+    </button>
+
+    <div class="min-row">
+      <button class="btn-min m" onclick="adjMin(-5)">−5 min</button>
+      <button class="btn-min m" onclick="adjMin(-1)">−1 min</button>
+      <button class="btn-min p" onclick="adjMin(+1)">+1 min</button>
+      <button class="btn-min p" onclick="adjMin(+5)">+5 min</button>
+    </div>
+
+    <div class="min-row">
+      <button class="btn-min m" onclick="adjSec(-10)">−10 seg</button>
+      <button class="btn-min m" onclick="adjSec(-1)">−1 seg</button>
+      <button class="btn-min p" onclick="adjSec(+1)">+1 seg</button>
+      <button class="btn-min p" onclick="adjSec(+10)">+10 seg</button>
+    </div>
+
+    <hr class="sep">
+
+    <div class="extra-row">
+      <span class="extra-lbl">⚡ Tiempo adicional</span>
+      <button class="btn-ex" onclick="adjExtra(-1)">−</button>
+      <div class="extra-val" id="extra-val">0'</div>
+      <button class="btn-ex" onclick="adjExtra(+1)">+</button>
+    </div>
+  </div>
+
+  <!-- GOL VISITANTE -->
+  <div class="card">
+    <div class="card-ttl">⚽ Goles — Visitante</div>
+    <div class="score-row">
+      <div class="sc-name" id="lbl-away">CAB</div>
+      <div class="sc-num"  id="sc-away">0</div>
+      <div class="sc-btns">
+        <button class="btn-sc btn-plus"  onclick="goal('away',+1)">+</button>
+        <button class="btn-sc btn-minus" onclick="goal('away',-1)">−</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FASE DEL PARTIDO -->
+  <div class="card phase-card">
+    <div class="card-ttl">🎮 Fase del Partido</div>
+    <div class="phase-grid">
+      <button class="btn-ph ph-start" id="ph-start" onclick="phase('first')">
+        <span class="ph-icon">▶</span>
+        <span class="ph-lbl">1er Tiempo<br>Inicio (0')</span>
+      </button>
+      <button class="btn-ph ph-ht" id="ph-ht" onclick="phase('ht')">
+        <span class="ph-icon">⏸</span>
+        <span class="ph-lbl">Medio<br>Tiempo (HT)</span>
+      </button>
+      <button class="btn-ph ph-2nd" id="ph-2nd" onclick="phase('second')">
+        <span class="ph-icon">▶</span>
+        <span class="ph-lbl">2do Tiempo<br>Inicio (45')</span>
+      </button>
+      <button class="btn-ph ph-ft" id="ph-ft" onclick="phase('ft')">
+        <span class="ph-icon">🏁</span>
+        <span class="ph-lbl">Fin del<br>Partido (FT)</span>
+      </button>
+      <button class="btn-ph ph-reset" onclick="resetAll()">
+        <span class="ph-icon">↺</span>
+        <span class="ph-lbl">Resetear<br>todo</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- TARJETAS ROJAS -->
+  <div class="card card-section">
+    <div class="card-ttl">🟥 Tarjetas Rojas</div>
+    <div class="cards-grid">
+      <div class="cards-team">
+        <div class="cards-team-name" id="rc-lbl-home">ESP</div>
+        <div class="cards-display">
+          <div class="mini-card" id="rc-mini-home-1"></div>
+          <div class="mini-card" id="rc-mini-home-2"></div>
+        </div>
+        <button class="btn-card add"   onclick="addRedCard('home')">+ Roja</button>
+        <button class="btn-card clear" onclick="clearRedCards('home')">Limpiar</button>
+      </div>
+      <div class="cards-team">
+        <div class="cards-team-name" id="rc-lbl-away">CAB</div>
+        <div class="cards-display">
+          <div class="mini-card" id="rc-mini-away-1"></div>
+          <div class="mini-card" id="rc-mini-away-2"></div>
+        </div>
+        <button class="btn-card add"   onclick="addRedCard('away')">+ Roja</button>
+        <button class="btn-card clear" onclick="clearRedCards('away')">Limpiar</button>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<div id="toast"></div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+// ══════════════════════════════════════════
+//  PEGÁ TU CONFIG DE FIREBASE AQUÍ ABAJO
+// ══════════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyBQ-iopFYkLlLNhg696EFPGFh6__Bpk-1Q",
+  authDomain: "marcador-mundial-3a121.firebaseapp.com",
+  databaseURL: "https://marcador-mundial-3a121-default-rtdb.firebaseio.com",
+  projectId: "marcador-mundial-3a121",
+  storageBucket: "marcador-mundial-3a121.firebasestorage.app",
+  messagingSenderId: "869567361630",
+  appId: "1:869567361630:web:8cd0de7cccf59b4d603acf"
+};
+// ══════════════════════════════════════════
+
+// ─── Los equipos ahora se configuran 100% desde el panel (sección "Equipos" arriba) ───
+
+firebase.initializeApp(firebaseConfig);
+const db  = firebase.database();
+const ref = db.ref('marcador');
+
+// Estado
+let S = { home:0, away:0, minute:0, seconds:0, extra:0, running:false, halftime:false, fulltime:false, teamHome:'ESP', teamAway:'CAB', redCardsHome:0, redCardsAway:0, startedAt:null, flagHome:null, flagAway:null };
+let tick = null;
+let clockInterval = null;
+let lastRenderedFlagHome = null, lastRenderedFlagAway = null;
+
+// Conexión
+firebase.database().ref('.info/connected').on('value', s => {
+  const el = document.getElementById('conn');
+  const lb = document.getElementById('conn-lbl');
+  if (s.val()) { el.className='ok';  lb.textContent='Conectado'; }
+  else          { el.className='bad'; lb.textContent='Sin conexión'; }
+});
+
+// Escuchar Firebase
+ref.on('value', snap => {
+  const d = snap.val(); if (!d) return;
+  const ph = S.home, pa = S.away;
+  S = { ...S, ...d };
+  render(ph, pa);
+});
+
+// Escribir
+function push() { ref.set({...S}); }
+
+// ── Configuración de equipos ──
+let abbrDebounce = {};
+function updateTeamAbbr(team, value) {
+  const key = team === 'home' ? 'teamHome' : 'teamAway';
+  S[key] = value.toUpperCase();
+  clearTimeout(abbrDebounce[team]);
+  abbrDebounce[team] = setTimeout(() => push(), 300);
+}
+
+function uploadFlag(team, inputEl) {
+  const file = inputEl.files[0];
+  if (!file) return;
+
+  if (file.size > 900 * 1024) {
+    toast('⚠️ Imagen muy grande, usá una de menos de 900KB');
+    inputEl.value = '';
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const dataUrl = e.target.result;
+    const key = team === 'home' ? 'flagHome' : 'flagAway';
+    S[key] = dataUrl;
+    push();
+
+    // Preview inmediato en el panel
+    const previewEl = document.getElementById(`flag-preview-${team}`);
+    previewEl.innerHTML = `<img src="${dataUrl}" alt="">`;
+
+    toast(`🏳️ Bandera actualizada — ${team === 'home' ? S.teamHome : S.teamAway}`);
+  };
+  reader.onerror = () => toast('❌ Error al leer la imagen');
+  reader.readAsDataURL(file);
+}
+
+// ── BIBLIOTECA DE BANDERAS ──
+const libRef = firebase.database().ref('biblioteca');
+
+// Escuchar cambios en la biblioteca en tiempo real
+libRef.on('value', snap => {
+  const data = snap.val() || {};
+  renderLibrary(data);
+});
+
+function addToLibrary(inputEl) {
+  const file = inputEl.files[0];
+  if (!file) return;
+
+  if (file.size > 900 * 1024) {
+    toast('⚠️ Imagen muy grande, usá una de menos de 900KB');
+    inputEl.value = '';
+    return;
+  }
+
+  // Pedir nombre para la bandera
+  const name = prompt('Nombre para esta bandera (ej: España, México):');
+  if (!name || !name.trim()) { inputEl.value = ''; return; }
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const dataUrl = e.target.result;
+    const key = 'flag_' + Date.now();
+    libRef.child(key).set({
+      name: name.trim().toUpperCase(),
+      data: dataUrl,
+      addedAt: Date.now()
+    });
+    inputEl.value = '';
+    toast(`✅ Bandera "${name.toUpperCase()}" guardada en la biblioteca`);
+  };
+  reader.onerror = () => toast('❌ Error al leer la imagen');
+  reader.readAsDataURL(file);
+}
+
+function useFlagFromLibrary(team, dataUrl, name) {
+  const key = team === 'home' ? 'flagHome' : 'flagAway';
+  S[key] = dataUrl;
+  push();
+
+  const previewEl = document.getElementById(`flag-preview-${team}`);
+  previewEl.innerHTML = `<img src="${dataUrl}" alt="">`;
+
+  toast(`🏳️ ${name} → ${team === 'home' ? 'Local' : 'Visitante'}`);
+  renderLibrary(null); // re-render para actualizar badges
+}
+
+function deleteFlagFromLibrary(key, name, e) {
+  e.stopPropagation();
+  if (!confirm(`¿Eliminar "${name}" de la biblioteca?`)) return;
+  libRef.child(key).remove();
+  toast(`🗑️ Bandera "${name}" eliminada`);
+}
+
+function renderLibrary(data) {
+  if (!data) {
+    // Refresh desde Firebase si no se pasan datos
+    libRef.once('value').then(snap => renderLibrary(snap.val() || {}));
+    return;
+  }
+
+  const grid = document.getElementById('library-grid');
+  const count = document.getElementById('lib-count');
+  const keys = Object.keys(data);
+  count.textContent = `${keys.length} bandera${keys.length !== 1 ? 's' : ''} guardada${keys.length !== 1 ? 's' : ''}`;
+
+  if (keys.length === 0) {
+    grid.innerHTML = '<div class="library-empty">Aún no hay banderas guardadas.<br>Subí una con el botón de arriba.</div>';
+    return;
+  }
+
+  grid.innerHTML = keys.map(key => {
+    const flag = data[key];
+    const isHome = S.flagHome === flag.data;
+    const isAway = S.flagAway === flag.data;
+    return `
+      <div class="flag-card ${isHome?'selected-home':''} ${isAway?'selected-away':''}">
+        <div class="flag-card-badges">
+          ${isHome ? '<span class="badge-home">LOCAL</span>' : ''}
+          ${isAway ? '<span class="badge-away">VISIT.</span>' : ''}
+        </div>
+        <button class="flag-card-del" onclick="deleteFlagFromLibrary('${key}','${flag.name}',event)" title="Eliminar">✕</button>
+        <img src="${flag.data}" alt="${flag.name}">
+        <div class="flag-card-name">${flag.name}</div>
+        <div class="flag-card-actions">
+          <button class="btn-use home" onclick="useFlagFromLibrary('home','${flag.data.replace(/'/g,"\\'")}','${flag.name}')">LOCAL</button>
+          <button class="btn-use away" onclick="useFlagFromLibrary('away','${flag.data.replace(/'/g,"\\'")}','${flag.name}')">VISIT.</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// Goles
+function goal(team, delta) {
+  S[team] = Math.max(0, S[team] + delta);
+  push();
+  if (delta > 0) toast(`⚽ GOL ${team==='home' ? S.teamHome : S.teamAway}!`);
+  else toast('Gol corregido');
+}
+
+// Minuto y segundos
+function adjMin(d)   { S.minute = Math.max(0,Math.min(120,S.minute+d)); push(); }
+function adjExtra(d) { S.extra  = Math.max(0,Math.min(20,S.extra+d));   push(); }
+
+function adjSec(d) {
+  // Si está corriendo, primero "cosecho" los segundos transcurridos al minute/seconds base,
+  // ajusto, y reinicio el cronómetro desde ahí para que siga corriendo sin saltos.
+  if (S.running && S.startedAt) {
+    const elapsedSec = Math.floor((Date.now() - S.startedAt) / 1000);
+    let total = S.minute * 60 + (S.seconds || 0) + elapsedSec + d;
+    total = Math.max(0, total);
+    S.minute = Math.floor(total / 60);
+    S.seconds = total % 60;
+    S.startedAt = Date.now();
+  } else {
+    let total = S.minute * 60 + (S.seconds || 0) + d;
+    total = Math.max(0, total);
+    S.minute = Math.floor(total / 60);
+    S.seconds = total % 60;
+  }
+  push();
+}
+
+// Tarjetas rojas (máximo 2 por equipo)
+function addRedCard(team) {
+  const key = team === 'home' ? 'redCardsHome' : 'redCardsAway';
+  if (S[key] >= 2) { toast('Máximo 2 tarjetas mostradas'); return; }
+  S[key] = (S[key] || 0) + 1;
+  push();
+  const name = team === 'home' ? S.teamHome : S.teamAway;
+  toast(`🟥 Tarjeta roja — ${name}`);
+}
+
+function clearRedCards(team) {
+  const key = team === 'home' ? 'redCardsHome' : 'redCardsAway';
+  S[key] = 0;
+  push();
+  toast('Tarjetas reseteadas');
+}
+
+// Play / pause
+function toggleRun() {
+  if (S.halftime || S.fulltime) return;
+  if (S.running) {
+    // Pausar: congelar minuto:segundo exactos
+    const elapsedSec = S.startedAt ? Math.floor((Date.now() - S.startedAt) / 1000) : 0;
+    const total = S.minute * 60 + (S.seconds || 0) + elapsedSec;
+    S.minute = Math.floor(total / 60);
+    S.seconds = total % 60;
+    S.running = false;
+    S.startedAt = null;
+    push();
+    toast('⏸ Cronómetro pausado');
+  } else {
+    S.running = true;
+    S.startedAt = Date.now();
+    push();
+    toast('▶ Cronómetro iniciado');
+  }
+}
+
+// Fases
+function phase(p) {
+  if (p==='first')  { S.minute=0;  S.seconds=0; S.extra=0; S.running=true;  S.halftime=false; S.fulltime=false; S.startedAt=Date.now(); toast('▶ 1er Tiempo'); }
+  if (p==='ht')     { S.minute=45; S.seconds=0; S.extra=0; S.running=false; S.halftime=true;  S.fulltime=false; S.startedAt=null;       toast('⏸ Medio Tiempo'); }
+  if (p==='second') { S.minute=45; S.seconds=0; S.extra=0; S.running=true;  S.halftime=false; S.fulltime=false; S.startedAt=Date.now(); toast('▶ 2do Tiempo'); }
+  if (p==='ft')     { S.minute=90; S.seconds=0; S.extra=0; S.running=false; S.halftime=false; S.fulltime=true;  S.startedAt=null;       toast('🏁 Fin del Partido'); }
+  push();
+}
+
+function resetAll() {
+  if (!confirm('¿Resetear todo el marcador?')) return;
+  S = { home:0,away:0,minute:0,seconds:0,extra:0,running:false,halftime:false,fulltime:false,teamHome:document.getElementById('input-team-home').value.toUpperCase()||'ESP',teamAway:document.getElementById('input-team-away').value.toUpperCase()||'CAB',redCardsHome:0,redCardsAway:0,startedAt:null,flagHome:S.flagHome,flagAway:S.flagAway };
+  push(); toast('↺ Reseteado');
+}
+
+// Calcula minuto:segundo en vivo
+function computeClock(s) {
+  let totalSeconds = (s.minute ?? 0) * 60 + (s.seconds ?? 0);
+  if (s.running && s.startedAt) {
+    const elapsedMs = Date.now() - s.startedAt;
+    totalSeconds += Math.max(0, Math.floor(elapsedMs / 1000));
+  }
+  return { mm: Math.floor(totalSeconds / 60), ss: totalSeconds % 60 };
+}
+
+// Render
+function popEl(el) {
+  el.classList.remove('pop'); void el.offsetWidth;
+  el.classList.add('pop'); setTimeout(()=>el.classList.remove('pop'),300);
+}
+
+function render(prevHome, prevAway) {
+  // Nombres
+  ['lbl-home','pv-home-name'].forEach(id=>document.getElementById(id).textContent=S.teamHome);
+  ['lbl-away','pv-away-name'].forEach(id=>document.getElementById(id).textContent=S.teamAway);
+  document.getElementById('rc-lbl-home').textContent = S.teamHome;
+  document.getElementById('rc-lbl-away').textContent = S.teamAway;
+
+  // Inputs de abreviación (solo si no están enfocados, para no pelear con lo que el usuario tipea)
+  const inHome = document.getElementById('input-team-home');
+  const inAway = document.getElementById('input-team-away');
+  if (document.activeElement !== inHome) inHome.value = S.teamHome || '';
+  if (document.activeElement !== inAway) inAway.value = S.teamAway || '';
+
+  // Preview de banderas (solo si cambiaron, para no re-pintar de más)
+  if (S.flagHome !== lastRenderedFlagHome) {
+    const pv = document.getElementById('flag-preview-home');
+    pv.innerHTML = S.flagHome ? `<img src="${S.flagHome}" alt="">` : `<span class="flag-empty">SIN<br>BANDERA</span>`;
+    lastRenderedFlagHome = S.flagHome;
+  }
+  if (S.flagAway !== lastRenderedFlagAway) {
+    const pv = document.getElementById('flag-preview-away');
+    pv.innerHTML = S.flagAway ? `<img src="${S.flagAway}" alt="">` : `<span class="flag-empty">SIN<br>BANDERA</span>`;
+    lastRenderedFlagAway = S.flagAway;
+  }
+
+  // Tarjetas rojas
+  const rcH = S.redCardsHome || 0;
+  const rcA = S.redCardsAway || 0;
+  document.getElementById('rc-mini-home-1').classList.toggle('on', rcH >= 1);
+  document.getElementById('rc-mini-home-2').classList.toggle('on', rcH >= 2);
+  document.getElementById('rc-mini-away-1').classList.toggle('on', rcA >= 1);
+  document.getElementById('rc-mini-away-2').classList.toggle('on', rcA >= 2);
+
+  // Scores
+  const homeEls = [document.getElementById('sc-home'),document.getElementById('pv-home')];
+  const awayEls = [document.getElementById('sc-away'),document.getElementById('pv-away')];
+  homeEls.forEach(el=>{ if(S.home!==prevHome)popEl(el); el.textContent=S.home; });
+  awayEls.forEach(el=>{ if(S.away!==prevAway)popEl(el); el.textContent=S.away; });
+
+  // Minuto string (con segundos en vivo)
+  const e = S.extra;
+  let ms;
+  if (S.fulltime)                       ms='FT';
+  else if (S.halftime)                  ms='HT';
+  else if (!S.running && (S.minute??0)===0) ms='PRE';
+  else {
+    const { mm, ss } = computeClock(S);
+    const ssStr = ss < 10 ? `0${ss}` : `${ss}`;
+    ms = e>0 ? `${mm}:${ssStr} +${e}'` : `${mm}:${ssStr}`;
+  }
+
+  document.getElementById('pv-min').textContent = ms;
+
+  // Timer grande
+  const tb = document.getElementById('timer-big');
+  if (S.fulltime)      tb.innerHTML='FT';
+  else if (S.halftime) tb.innerHTML='HT';
+  else {
+    const { mm, ss } = computeClock(S);
+    const ssStr = ss < 10 ? `0${ss}` : `${ss}`;
+    tb.innerHTML = e>0 ? `${mm}:${ssStr}<small>+${e}'</small>` : `${mm}<small>:${ssStr}</small>`;
+  }
+
+  // Extra
+  document.getElementById('extra-val').textContent = `${e}'`;
+
+  // Play/pause btn
+  const m = S.minute ?? 0;
+  const pp=document.getElementById('btn-pp');
+  const pi=document.getElementById('pp-icon');
+  const pl=document.getElementById('pp-lbl');
+  if (S.fulltime||S.halftime) { pp.className='off';  pi.textContent='—'; pl.textContent=S.fulltime?'PARTIDO FINALIZADO':'MEDIO TIEMPO'; }
+  else if (S.running)          { pp.className='pause';pi.textContent='⏸';pl.textContent='PAUSAR CRONÓMETRO'; }
+  else                         { pp.className='play'; pi.textContent='▶';pl.textContent=m===0?'INICIAR PARTIDO':'REANUDAR'; }
+
+  // Badge
+  const b=document.getElementById('pv-badge');
+  if (S.fulltime)      { b.className='pv-badge b-ft';   b.textContent='FIN DEL PARTIDO'; }
+  else if (S.halftime) { b.className='pv-badge b-ht';   b.textContent='MEDIO TIEMPO'; }
+  else if (S.running)  { b.className='pv-badge b-live'; b.textContent='● EN VIVO'; }
+  else                 { b.className='pv-badge b-pre';  b.textContent='PRE-PARTIDO'; }
+
+  // Active phase
+  ['ph-start','ph-ht','ph-2nd','ph-ft'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  if (!S.running&&m===0&&!S.halftime&&!S.fulltime) document.getElementById('ph-start').classList.add('active');
+  else if (S.halftime)  document.getElementById('ph-ht').classList.add('active');
+  else if (S.fulltime)  document.getElementById('ph-ft').classList.add('active');
+}
+
+// Toast
+let toastT;
+function toast(msg) {
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove('show'),2000);
+}
+
+// Refresca el reloj en pantalla cada segundo (no escribe a Firebase)
+clockInterval = setInterval(() => { if (S.running) render(S.home, S.away); }, 1000);
+
+// Init
+ref.once('value').then(s=>{ if(!s.val()){ push(); } });
+</script>
+</body>
+</html>
